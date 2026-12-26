@@ -293,7 +293,8 @@
         "kicker": "Práce",
         "title": "Galerie prací",
         "intro": "Vybrané realizace z posledních let — obklady, štuky, fasády a dekorativní povrchy. Další fotografie a reference rád zašlu na vyžádání.",
-        "backToHome": "Zpět na hlavní stránku"
+        "backToHome": "Zpět na hlavní stránku",
+        "photoLabel": "Fotografie {n}"
     },
     "file_preview": {
         "remove_file_title": "Odstranit soubor"

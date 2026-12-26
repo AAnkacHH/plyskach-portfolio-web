@@ -16,7 +16,7 @@
                             <span class="gallery-modal-eyebrow">
                                 — {{ t('portfolio.lightbox.eyebrow') }} · Nº {{ counter }}
                             </span>
-                            <span class="gallery-modal-title">{{ current?.caption }}</span>
+                            <span v-if="current?.caption" class="gallery-modal-title">{{ current.caption }}</span>
                         </div>
                         <button
                             ref="closeBtnRef"
@@ -36,7 +36,7 @@
                             v-if="current"
                             :key="current.src"
                             :src="current.src"
-                            :alt="current.caption"
+                            :alt="current.alt"
                             class="gallery-modal-img"
                             loading="eager"
                             @click="next"
@@ -82,7 +82,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import EditorialStamp from '../editorial/EditorialStamp.vue';
 import { useModalLock } from '../../lib/useModalLock';
@@ -101,14 +101,18 @@ const { t } = useI18n();
 
 const isOpen = computed(() => props.index !== null);
 
+// The list the lightbox was opened with. The parent may swap `items` for the API list while it
+// is open; the photo on screen and the count must not change under the viewer.
+const shownItems = shallowRef<GalleryItem[]>(props.items);
+
 const current = computed<GalleryItem | null>(() => {
     if (props.index === null) return null;
-    return props.items[props.index] ?? null;
+    return shownItems.value[props.index] ?? null;
 });
 
 const counter = computed(() => {
     if (props.index === null) return '';
-    const total = props.items.length;
+    const total = shownItems.value.length;
     const cur = String(props.index + 1).padStart(2, '0');
     const tot = String(total).padStart(2, '0');
     return `${cur} / ${tot}`;
@@ -122,14 +126,14 @@ const stampNum = computed(() => {
 const close = () => emit('update:index', null);
 
 const next = () => {
-    if (props.index === null || props.items.length === 0) return;
-    const n = (props.index + 1) % props.items.length;
+    if (props.index === null || shownItems.value.length === 0) return;
+    const n = (props.index + 1) % shownItems.value.length;
     emit('update:index', n);
 };
 
 const prev = () => {
-    if (props.index === null || props.items.length === 0) return;
-    const n = (props.index - 1 + props.items.length) % props.items.length;
+    if (props.index === null || shownItems.value.length === 0) return;
+    const n = (props.index - 1 + shownItems.value.length) % shownItems.value.length;
     emit('update:index', n);
 };
 
@@ -142,6 +146,7 @@ let previouslyFocused: HTMLElement | null = null;
 
 watch(isOpen, async (open) => {
     if (open) {
+        shownItems.value = props.items;
         previouslyFocused = (document.activeElement as HTMLElement) ?? null;
         await nextTick();
         closeBtnRef.value?.focus();
@@ -156,13 +161,13 @@ watch(
     () => props.index,
     (idx) => {
         if (idx === null) return;
-        const total = props.items.length;
+        const total = shownItems.value.length;
         const neighbours = [
             (idx + 1) % total,
             (idx - 1 + total) % total,
         ];
         for (const n of neighbours) {
-            const item = props.items[n];
+            const item = shownItems.value[n];
             if (item) {
                 const img = new Image();
                 img.src = item.src;

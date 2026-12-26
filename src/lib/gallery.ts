@@ -1,9 +1,16 @@
-import { computed, type ComputedRef } from 'vue';
+import { computed, shallowRef, type ComputedRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { fetchGalleryPhotos, pickCaption, type GalleryPhoto } from './galleryApi';
 
 export interface GalleryItem {
+    /** Full size, for the lightbox. */
     src: string;
+    /** Tile size; the same file as `src` for the bundled photos. */
+    thumb: string;
+    /** '' when the photo has no caption in any language. */
     caption: string;
+    /** The caption, or "Photo N" when there is none. */
+    alt: string;
 }
 
 type Locale = 'cs' | 'en' | 'uk';
@@ -160,11 +167,37 @@ const sources: { src: string; key: string }[] = [
     { src: '/gallery/priprava-pokoje.webp', key: 'priprava' },
 ];
 
+// The bundled list above is shown first and stays whenever /api/gallery has nothing valid to offer.
+// Kept at module level: the request is made once per page load and its result is shared by every
+// component, so there is nothing to cancel when one of them unmounts.
+const remotePhotos = shallowRef<GalleryPhoto[] | null>(null);
+let requested = false;
+
+async function loadRemotePhotos(): Promise<void> {
+    if (requested || typeof window === 'undefined') return;
+    requested = true;
+    const photos = await fetchGalleryPhotos();
+    if (photos) remotePhotos.value = photos;
+}
+
 export function useGallery(): { items: ComputedRef<GalleryItem[]> } {
-    const { locale } = useI18n();
+    const { locale, t } = useI18n();
+    void loadRemotePhotos();
     const items = computed<GalleryItem[]>(() => {
+        const photos = remotePhotos.value;
+        if (photos) {
+            return photos.map((photo, i) => {
+                const caption = pickCaption(photo.captions, locale.value);
+                return {
+                    src: photo.full.url,
+                    thumb: photo.thumb.url,
+                    caption,
+                    alt: caption || t('gallery.photoLabel', { n: i + 1 }),
+                };
+            });
+        }
         const c = captions[locale.value as Locale] || captions.cs;
-        return sources.map(({ src, key }) => ({ src, caption: c[key] }));
+        return sources.map(({ src, key }) => ({ src, thumb: src, caption: c[key], alt: c[key] }));
     });
     return { items };
 }

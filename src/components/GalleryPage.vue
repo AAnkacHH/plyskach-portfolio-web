@@ -17,20 +17,22 @@
         <section class="w-full bg-white py-16">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
+                    <!-- Keyed by position: when the API list replaces the bundled one the tiles stay
+                         in the DOM, so keyboard focus (and the lightbox's return focus) survives. -->
                     <figure
                         v-for="(item, index) in items"
-                        :key="item.src"
+                        :key="index"
                         class="gallery-tile group relative overflow-hidden aspect-[4/5] bg-gray-200"
                     >
                         <button
                             type="button"
                             class="gallery-tile-button"
-                            :aria-label="item.caption"
+                            :aria-label="item.alt"
                             @click="openAt(index)"
                         >
                             <img
-                                :src="item.src"
-                                :alt="item.caption"
+                                :src="item.thumb"
+                                :alt="item.alt"
                                 loading="lazy"
                                 class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                             />
@@ -39,7 +41,7 @@
                             <span class="gallery-caption-num">
                                 Nº {{ String(index + 1).padStart(2, '0') }}
                             </span>
-                            <span class="gallery-caption-text">{{ item.caption }}</span>
+                            <span v-if="item.caption" class="gallery-caption-text">{{ item.caption }}</span>
                         </figcaption>
                     </figure>
                 </div>
