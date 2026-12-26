@@ -83,6 +83,7 @@ npm run dev          # http://localhost:5173
 │   └── e2e.yml                # Playwright smoke tests on PR + push
 ├── docs/                      # Internal implementation notes
 ├── functions/api/
+│   ├── gallery.ts             # Cloudflare Pages Function (gallery list from the admin API, cached)
 │   └── send-email.ts          # Cloudflare Pages Function (dual-email proxy)
 ├── public/
 │   ├── _headers               # Security + cache headers for Cloudflare Pages
@@ -113,13 +114,16 @@ npm run dev          # http://localhost:5173
 │   │   └── legal/             # LegalLayout, LegalHero, PrivacyPolicy, TermsOfUse, LegalNotice
 │   ├── lib/
 │   │   ├── emailTemplates.js  # Owner + acknowledgement HTML templates
-│   │   ├── gallery.ts         # Shared gallery dataset (sources + captions per locale)
+│   │   ├── gallery.ts         # useGallery(): bundled photos + captions, replaced by the API list when there is one
+│   │   ├── galleryApi.ts      # Gallery list shape, validation, caption fallback (shared with the Function)
 │   │   ├── scrollToSection.ts
 │   │   └── useModalLock.ts
 │   ├── constants/             # certificates.ts, icons.ts
 │   └── locales/{cs,en,uk}.json
 ├── tests/
-│   └── smoke.spec.ts          # Playwright critical-path tests
+│   ├── smoke.spec.ts          # Playwright critical-path tests
+│   ├── gallery-api.spec.ts    # Gallery with /api/gallery mocked: API list, fallbacks, lightbox during a swap
+│   └── unit/                  # Pure-logic tests run by the Playwright runner (no browser)
 ├── index.html                 # Source HTML with baked-in CZ SEO + JSON-LD graph
 ├── playwright.config.ts
 ├── wrangler.toml              # Cloudflare Pages project metadata
@@ -183,6 +187,43 @@ Set on **Cloudflare Pages → Settings → Environment variables**:
 
 ---
 
+## Gallery data
+
+The gallery shows the photos bundled in the repo (`public/gallery/` + `src/lib/gallery.ts`) and, when it is
+configured, replaces them with the list managed in the admin panel:
+
+```mermaid
+flowchart LR
+    B[Browser] -- "GET /api/gallery" --> F[Pages Function]
+    F -- "GET /public/gallery + x-api-key" --> A[Admin API]
+    F <--> C[(Edge cache)]
+```
+
+- `functions/api/gallery.ts` keeps the API key server-side, validates the answer, and caches it at the edge
+  (60 s fresh; the last good list is kept for 24 h in case the admin API is down).
+- The page renders the bundled photos first and swaps to the API list only when a valid, non-empty one
+  arrives. Not configured, unreachable, slow, invalid, empty — the bundled photos stay, with no error shown.
+- Full contract (endpoint, JSON shape, limits, caching, decisions): [`docs/gallery-api.md`](docs/gallery-api.md).
+
+### Environment variables
+
+Set on **Cloudflare Pages → Settings → Variables and Secrets** (Production), then redeploy — a Pages
+deployment reads them at deploy time:
+
+| Variable               | Kind     | Purpose                                                                                  |
+| ---------------------- | -------- | ---------------------------------------------------------------------------------------- |
+| `GALLERY_API_BASE_URL` | variable | Admin API origin, `https://…` (a path prefix is allowed); `/public/gallery` is appended    |
+| `GALLERY_API_KEY`      | secret   | API key of this site's app in the admin panel (`wap_…`), sent as `x-api-key`             |
+
+**Until both are set the site behaves exactly as before:** the Function answers
+`{"available":false,"reason":"not_configured"}` without calling anything, and the gallery is the bundled one.
+Removing either variable returns the site to that state.
+
+To try it locally: `npm run build`, then `npx wrangler pages dev dist --binding GALLERY_API_BASE_URL=http://127.0.0.1:<port> --binding GALLERY_API_KEY=<key>`
+against any server that answers `GET /public/gallery` as described in the contract.
+
+---
+
 ## SEO & structured data
 
 - **JSON-LD graph** in `index.html` — `Person`, `ProfessionalService`, `WebSite`, `Organization`, linked via `@id`. The postbuild rewrites `WebSite.inLanguage` and canonical URLs per locale.
@@ -210,6 +251,13 @@ The Playwright suite (`tests/smoke.spec.ts`) covers:
 - `/galerie`, `/en/galerie`, `/uk/galerie` each render the full 7-photo grid.
 - Lightbox open → `ArrowRight` → `ArrowLeft` wrap-around → `Escape` closes.
 - SPA catch-all: unknown paths redirect to `/`.
+
+`tests/gallery-api.spec.ts` mocks `/api/gallery`: the grid, marquee and lightbox show an API list; every kind
+of failure leaves the bundled photos; a lightbox open during the swap keeps its list. `tests/unit/` holds
+pure-logic tests (response validation, caption fallback, the Pages Function with a stubbed upstream and
+cache) — they run in the same `npm run test:e2e`, since the repo has no separate unit-test runner.
+`vite preview` has no Pages Functions, so in the smoke suite `/api/gallery` does not exist and the bundled
+gallery is what is tested.
 
 CI runs the suite on every PR and every push to `main`. The HTML report is uploaded as an artifact on failure (`playwright-report/`, 7-day retention).
 
