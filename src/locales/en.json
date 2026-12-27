@@ -293,7 +293,8 @@
         "kicker": "Work",
         "title": "Work Gallery",
         "intro": "Selected projects from recent years — tiling, stucco, façades and decorative finishes. More photos and references available on request.",
-        "backToHome": "Back to home"
+        "backToHome": "Back to home",
+        "photoLabel": "Photo {n}"
     },
     "file_preview": {
         "remove_file_title": "Remove File"

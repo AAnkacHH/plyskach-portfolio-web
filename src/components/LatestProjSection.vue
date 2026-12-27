@@ -32,13 +32,13 @@
                         <button
                             type="button"
                             class="gallery-tile-button"
-                            :aria-label="item.caption"
+                            :aria-label="item.alt"
                             :tabindex="i >= items.length ? -1 : undefined"
                             @click="openAt(i % items.length)"
                         >
                             <img
-                                :src="item.src"
-                                :alt="i >= items.length ? '' : item.caption"
+                                :src="item.thumb"
+                                :alt="i >= items.length ? '' : item.alt"
                                 loading="lazy"
                                 class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                             />
@@ -47,7 +47,7 @@
                             <span class="gallery-caption-num">
                                 Nº {{ String((i % items.length) + 1).padStart(2, '0') }}
                             </span>
-                            <span class="gallery-caption-text">{{ item.caption }}</span>
+                            <span v-if="item.caption" class="gallery-caption-text">{{ item.caption }}</span>
                         </figcaption>
                     </li>
                 </ul>
